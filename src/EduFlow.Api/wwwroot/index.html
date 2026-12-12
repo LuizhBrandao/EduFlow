@@ -97,6 +97,24 @@
 
       <!-- TAB 1: Cursos -->
       <section id="tab-courses" class="space-y-6">
+        <!-- Painel de Criação de Curso (Instrutor & Admin) -->
+        <div id="instructorCoursePanel" class="hidden ava-surface rounded-2xl p-5 space-y-4 shadow-sm">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-base font-bold">Gestão de Conteúdo (Instrutor / Admin)</h3>
+              <p class="text-xs ava-text-secondary">Publique um novo curso diretamente no catálogo do AVA.</p>
+            </div>
+            <span class="ava-badge text-xs px-2.5 py-0.5 rounded-full">Autoria EaD</span>
+          </div>
+          <form id="createCourseForm" class="grid grid-cols-1 md:grid-cols-4 gap-3">
+            <input id="newCourseTitle" type="text" required placeholder="Título do curso" class="ava-surface rounded-lg px-3 py-2 text-sm md:col-span-2" />
+            <input id="newCourseCategory" type="text" required placeholder="Categoria (ex: Indústria 4.0)" class="ava-surface rounded-lg px-3 py-2 text-sm" />
+            <input id="newCourseHours" type="number" min="1" value="16" required placeholder="Carga horária (h)" class="ava-surface rounded-lg px-3 py-2 text-sm" />
+            <input id="newCourseDesc" type="text" required placeholder="Descrição resumida do curso..." class="ava-surface rounded-lg px-3 py-2 text-sm md:col-span-3" />
+            <button type="submit" class="ava-btn-primary rounded-lg px-4 py-2 text-sm font-semibold">Publicar Curso</button>
+          </form>
+        </div>
+
         <div id="coursesGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
 
         <!-- Detalhe do Curso / Sala de Aula Interativa -->
@@ -158,6 +176,30 @@
             <button onclick="exportMyLgpdData()" class="ava-btn-primary px-4 py-2 rounded-lg text-sm font-medium">Exportar Meus Dados (JSON)</button>
           </div>
           <pre id="lgpdPreview" class="hidden ava-muted p-3 rounded-lg text-xs overflow-x-auto max-h-60"></pre>
+        </div>
+
+        <!-- Painel Exclusivo Admin: Logs de Auditoria LGPD -->
+        <div id="adminAuditPanel" class="hidden ava-surface rounded-2xl p-6 space-y-4 md:col-span-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-lg font-bold">Governança &amp; Logs de Auditoria LGPD (Exclusivo Admin)</h3>
+              <p class="text-sm ava-text-secondary">Rastreabilidade de eventos críticos com mascaramento automático de dados pessoais (Privacy by Design).</p>
+            </div>
+            <button onclick="loadAuditLogs()" class="ava-surface px-3 py-1.5 rounded-lg text-xs font-semibold">Atualizar Logs</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr class="ava-muted">
+                  <th class="p-2 rounded-tl-lg">Data/Hora (UTC)</th>
+                  <th class="p-2">Ação</th>
+                  <th class="p-2">Entidade</th>
+                  <th class="p-2 rounded-tr-lg">Payload Mascarado (LGPD)</th>
+                </tr>
+              </thead>
+              <tbody id="auditLogsBody" class="divide-y" style="border-color: var(--border-color)"></tbody>
+            </table>
+          </div>
         </div>
       </section>
 

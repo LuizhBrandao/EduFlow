@@ -103,10 +103,13 @@ async function initApp() {
 
     const isPrivileged = me.role === 'Admin' || me.role === 'Instructor';
     document.getElementById('tabReportsBtn').classList.toggle('hidden', !isPrivileged);
+    document.getElementById('instructorCoursePanel').classList.toggle('hidden', !isPrivileged);
     document.getElementById('backupJsonBtn').classList.toggle('hidden', me.role !== 'Admin');
+    document.getElementById('adminAuditPanel').classList.toggle('hidden', me.role !== 'Admin');
 
     await Promise.all([loadCourses(), loadPlugins()]);
     if (isPrivileged) await loadReports();
+    if (me.role === 'Admin') await loadAuditLogs();
   } catch {
     document.getElementById('logoutBtn').click();
   }
@@ -348,6 +351,44 @@ window.exportMyLgpdData = async () => {
   pre.classList.remove('hidden');
   showToast('Dados pessoais exportados conforme Art. 18 da LGPD.');
 };
+
+window.loadAuditLogs = async () => {
+  try {
+    const logs = await api('/api/lgpd/audit-logs');
+    const tbody = document.getElementById('auditLogsBody');
+    tbody.innerHTML = logs.map((l) => `
+      <tr>
+        <td class="p-2 whitespace-nowrap">${new Date(l.occurredAt).toLocaleString('pt-BR')}</td>
+        <td class="p-2 font-semibold">${l.action}</td>
+        <td class="p-2">${l.entityName}</td>
+        <td class="p-2 font-mono text-[11px] ava-text-secondary">${l.maskedPayload}</td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+};
+
+document.getElementById('createCourseForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await api('/api/courses', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: document.getElementById('newCourseTitle').value,
+        category: document.getElementById('newCourseCategory').value,
+        workloadHours: Number(document.getElementById('newCourseHours').value),
+        description: document.getElementById('newCourseDesc').value,
+        isPublished: true
+      })
+    });
+    e.target.reset();
+    showToast('Novo curso publicado com sucesso no catálogo!');
+    await Promise.all([loadCourses(), loadReports()]);
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+});
 
 function triggerDownload(blob, filename) {
   const url = URL.createObjectURL(blob);
