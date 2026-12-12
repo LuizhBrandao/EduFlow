@@ -35,6 +35,9 @@ public sealed class EduFlowRepository(EduFlowDbContext db) : IEduFlowRepository
     public async Task AddCourseAsync(Course course, CancellationToken ct = default) =>
         await db.Courses.AddAsync(course, ct);
 
+    public void DeleteCourse(Course course) =>
+        db.Courses.Remove(course);
+
     public async Task AddModuleAsync(Module module, CancellationToken ct = default) =>
         await db.Modules.AddAsync(module, ct);
 

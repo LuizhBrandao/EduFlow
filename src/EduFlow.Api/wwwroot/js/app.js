@@ -131,6 +131,8 @@ async function loadCourses() {
   state.enrollments = await api('/api/enrollments/my');
   const grid = document.getElementById('coursesGrid');
 
+  const isPrivileged = state.user && (state.user.role === 'Admin' || state.user.role === 'Instructor');
+
   grid.innerHTML = state.courses.map((c) => {
     const enr = state.enrollments.find((e) => e.courseId === c.id);
     return `
@@ -143,11 +145,17 @@ async function loadCourses() {
           <h3 class="text-lg font-bold mt-2">${c.title}</h3>
           <p class="text-sm ava-text-secondary mt-1">${c.description}</p>
         </div>
-        <div class="flex items-center justify-between pt-2 border-t" style="border-color: var(--border-color)">
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t" style="border-color: var(--border-color)">
           <span class="text-xs font-semibold">${enr ? `Progresso: ${enr.progressPercent}%` : 'Não matriculado'}</span>
-          <button onclick="openCourse('${c.id}')" class="ava-btn-primary px-4 py-1.5 rounded-lg text-xs font-semibold">
-            ${enr ? 'Continuar Curso' : 'Matricular e Acessar'}
-          </button>
+          <div class="flex items-center gap-2">
+            ${isPrivileged ? `
+              <button onclick="editCourse('${c.id}')" class="ava-surface px-2.5 py-1.5 rounded-lg text-xs font-medium">Editar</button>
+              <button onclick="deleteCourse('${c.id}', '${c.title.replace(/'/g, "\\'")}')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-red-400 text-red-500">Excluir</button>
+            ` : ''}
+            <button onclick="openCourse('${c.id}')" class="ava-btn-primary px-4 py-1.5 rounded-lg text-xs font-semibold">
+              ${enr ? 'Continuar Curso' : 'Matricular e Acessar'}
+            </button>
+          </div>
         </div>
       </article>
     `;
@@ -398,5 +406,47 @@ function triggerDownload(blob, filename) {
   a.click();
   URL.revokeObjectURL(url);
 }
+
+window.editCourse = async (courseId) => {
+  const c = state.courses.find((x) => x.id === courseId);
+  if (!c) return;
+  const newTitle = prompt('Novo título do curso:', c.title);
+  if (!newTitle) return;
+  const newDesc = prompt('Nova descrição do curso:', c.description) ?? c.description;
+  const newHours = Number(prompt('Nova carga horária (h):', c.workloadHours)) || c.workloadHours;
+
+  try {
+    await api(`/api/courses/${courseId}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        title: newTitle,
+        description: newDesc,
+        category: c.category,
+        workloadHours: newHours,
+        isPublished: c.isPublished
+      })
+    });
+    showToast('Curso atualizado com sucesso (PUT)!');
+    await Promise.all([loadCourses(), loadReports()]);
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+};
+
+window.deleteCourse = async (courseId, title) => {
+  if (!confirm(`Deseja realmente excluir o curso "${title}"?`)) return;
+  try {
+    const res = await fetch(`/api/courses/${courseId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${state.token}` }
+    });
+    if (!res.ok) throw new Error(`Erro HTTP ${res.status}`);
+    showToast('Curso excluído com sucesso (DELETE)!');
+    document.getElementById('courseDetailPanel').classList.add('hidden');
+    await Promise.all([loadCourses(), loadReports()]);
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+};
 
 initApp();

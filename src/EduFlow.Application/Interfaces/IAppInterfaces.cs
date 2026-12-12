@@ -14,6 +14,7 @@ public interface IEduFlowRepository
     Task<List<Course>> GetCoursesAsync(bool onlyPublished, CancellationToken ct = default);
     Task<Course?> GetCourseWithDetailsAsync(Guid courseId, CancellationToken ct = default);
     Task AddCourseAsync(Course course, CancellationToken ct = default);
+    void DeleteCourse(Course course);
     Task AddModuleAsync(Module module, CancellationToken ct = default);
     Task AddLessonAsync(Lesson lesson, CancellationToken ct = default);
 

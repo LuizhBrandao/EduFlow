@@ -90,6 +90,32 @@ public sealed class CoursesController(IEduFlowRepository repo) : ControllerBase
         return CreatedAtAction(nameof(GetById), new { id = course.Id }, new { course.Id, course.Title });
     }
 
+    [HttpPut("{id:guid}")]
+    [Authorize(Roles = "Admin,Instructor")]
+    public async Task<IActionResult> Update(Guid id, [FromBody] CreateCourseRequest request, CancellationToken ct)
+    {
+        var course = await repo.GetCourseWithDetailsAsync(id, ct);
+        if (course is null) return NotFound(new { error = "Curso não encontrado." });
+
+        course.Update(request.Title, request.Description, request.Category, request.WorkloadHours, request.IsPublished);
+        await repo.SaveChangesAsync(ct);
+
+        return Ok(new { course.Id, course.Title, course.Description, course.Category, course.WorkloadHours, course.IsPublished });
+    }
+
+    [HttpDelete("{id:guid}")]
+    [Authorize(Roles = "Admin,Instructor")]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    {
+        var course = await repo.GetCourseWithDetailsAsync(id, ct);
+        if (course is null) return NotFound(new { error = "Curso não encontrado." });
+
+        repo.DeleteCourse(course);
+        await repo.SaveChangesAsync(ct);
+
+        return NoContent();
+    }
+
     [HttpPost("{courseId:guid}/modules")]
     [Authorize(Roles = "Admin,Instructor")]
     public async Task<IActionResult> AddModule(Guid courseId, [FromBody] CreateModuleRequest request, CancellationToken ct)
