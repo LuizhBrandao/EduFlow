@@ -62,10 +62,10 @@ dotnet test
 
 ---
 
-## Roteiro de 5 Minutos para Apresentação na Entrevista
+## Apresentação
 
-1. **Personalização Visual & Acessibilidade (30s):** No topo do portal, alterne entre os temas *Padrão*, *Institucional (SESI)*, *Modo Escuro* e *Alto Contraste*, destacando o uso de CSS Variables e design responsivo.
-2. **Jornada do Aluno & Plugins em Ação (1m30s):** Clique em **Demo Aluno**, abra um curso, conclua as aulas e responda o quiz. Mostre as notificações em tempo real dos plugins `GamificationPlugin` (+pontos/badges) e `CertificatePlugin` (emissão do código do certificado).
-3. **Indicadores, Relatórios & Backup (1m):** Troque para **Demo Admin**, abra a aba **Indicadores & Relatórios**, mostre os KPIs, baixe o **CSV** (destacando o e-mail mascarado pela LGPD) e o **Backup JSON**.
-4. **Privacidade (LGPD) & Extensibilidade (1m):** Na aba **Plugins & LGPD**, mostre os plugins carregados dinamicamente via DI e clique em **Exportar Meus Dados (JSON)**.
-5. **Engenharia & DevOps (1m):** Abra o `/swagger`, o `/health` e mencione a Clean Architecture, os testes xUnit, o `Dockerfile` multi-stage não-root e o pipeline CI do GitHub Actions.
+1. **Personalização Visual & Acessibilidade :** No topo do portal, alterne entre os temas Padrão, Institucional (SESI), Modo Escuro e Alto Contraste. Observe como a interface se adapta instantaneamente graças ao uso de CSS Variables e design responsivo.
+2. **Jornada do Aluno & Plugins em Ação :** Clique em Demo Aluno, abra um curso, conclua as aulas e responda ao quiz. Ao finalizar, acompanhe as notificações em tempo real disparadas pelos plugins de gamificação (GamificationPlugin, atribuindo pontos e badges) e certificação (CertificatePlugin, gerando o código do certificado).
+3. **Indicadores, Relatórios & Backup :** Alterne para o perfil **Demo Admin** e acesse a aba **Indicadores & Relatórios**, Confira os KPIs exibidos, faça o download do arquivo **CSV** reparando que os e-mails vêm mascarados em conformidade com a LGPD e baixe também o **Backup JSON**.
+4. **Privacidade (LGPD) & Extensibilidade :** Acesse a aba **Plugins & LGPD**, para visualizar os plugins carregados dinamicamente via injeção de dependência (DI) e clique em **Exportar Meus Dados (JSON)** para testar a portabilidade de dados do usuário..
+5. **Engenharia & DevOps :** Acesse as rotas `/swagger`, e `/health` diretamente no navegador para explorar a documentação interativa da API e verificar o status de saúde do sistema. Todo o projeto foi estruturado sob Clean Architecture, coberto por testes automatizados em xUnit, empacotado em um `Dockerfile` multi-stage rodando como usuário não-root e validado via pipeline de CI no GitHub Actions.
