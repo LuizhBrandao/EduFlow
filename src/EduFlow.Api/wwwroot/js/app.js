@@ -333,8 +333,12 @@ window.exportFirstCourseCsv = async () => {
 };
 
 window.downloadBackupJson = async () => {
-  const blob = await api('/api/admin/backup/export-json');
+  const data = await api('/api/admin/backup/export-json');
+  const blob = data instanceof Blob
+    ? data
+    : new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   triggerDownload(blob, 'eduflow-backup.json');
+  showToast('Backup lógico JSON baixado com sucesso!');
 };
 
 window.exportMyLgpdData = async () => {

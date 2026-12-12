@@ -81,8 +81,11 @@ textarea.ava-surface {
   color: #ffffff;
 }
 
-[data-theme="high-contrast"] .ava-btn-primary {
-  color: #000000;
+[data-theme="dark"] .ava-btn-primary,
+[data-theme="dark"] .ava-badge,
+[data-theme="high-contrast"] .ava-btn-primary,
+[data-theme="high-contrast"] .ava-badge {
+  color: #0f172a;
   font-weight: 700;
 }
 
@@ -93,9 +96,4 @@ textarea.ava-surface {
 .ava-badge {
   background-color: var(--brand-accent);
   color: #ffffff;
-}
-
-[data-theme="high-contrast"] .ava-badge {
-  color: #000000;
-  font-weight: 700;
 }

@@ -51,11 +51,16 @@ public sealed class EnrollmentsController(IEduFlowRepository repo, PluginDispatc
         var course = await repo.GetCourseWithDetailsAsync(enrollment.CourseId, ct);
         if (course is null) return NotFound();
 
+        bool alreadyCompleted = enrollment.CompletedLessonIds.Contains(lessonId);
         bool newlyCompletedCourse = enrollment.CompleteLesson(lessonId, course.TotalLessons);
         await repo.SaveChangesAsync(ct);
 
-        var pluginResults = await plugins.DispatchAsync(
-            new AvaPluginContext(AvaEventType.LessonCompleted, studentId, enrollment.CourseId, lessonId), ct);
+        var pluginResults = new List<PluginExecutionResult>();
+        if (!alreadyCompleted)
+        {
+            pluginResults = await plugins.DispatchAsync(
+                new AvaPluginContext(AvaEventType.LessonCompleted, studentId, enrollment.CourseId, lessonId), ct);
+        }
 
         if (newlyCompletedCourse)
         {
