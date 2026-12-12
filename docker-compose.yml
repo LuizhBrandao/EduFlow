@@ -1,0 +1,48 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: eduflow-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-eduflow}
+      POSTGRES_USER: ${POSTGRES_USER:-eduflow_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-eduflow_dev_pass}
+    ports:
+      - "5432:5432"
+    volumes:
+      - eduflow_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-eduflow_user} -d ${POSTGRES_DB:-eduflow}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    networks:
+      - eduflow-net
+
+  eduflow-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: eduflow-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      ASPNETCORE_HTTP_PORTS: "8080"
+      UseInMemoryDatabase: "false"
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-eduflow};Username=${POSTGRES_USER:-eduflow_user};Password=${POSTGRES_PASSWORD:-eduflow_dev_pass}"
+      Jwt__SecretKey: ${JWT_SECRET_KEY:-EduFlow-Super-Secret-Key-SESI-SP-2026-Min32Chars!}
+    ports:
+      - "8080:8080"
+    networks:
+      - eduflow-net
+
+volumes:
+  eduflow_pgdata:
+
+networks:
+  eduflow-net:
+    driver: bridge

@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="default">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EduFlow AVA — Ambiente Virtual de Aprendizagem</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/css/themes.css" />
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased">
+
+  <!-- Navbar Responsiva -->
+  <header class="ava-surface sticky top-0 z-30 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg ava-btn-primary flex items-center justify-center font-bold text-lg">E</div>
+        <div>
+          <h1 class="font-bold text-lg leading-tight">EduFlow AVA</h1>
+          <p class="text-xs ava-text-secondary">Plataforma Modular de Educação a Distância</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+        <!-- Seletor de Temas Personalizáveis (Requisito AVA) -->
+        <label for="themeSelector" class="sr-only">Tema do AVA</label>
+        <select id="themeSelector" aria-label="Selecionar tema visual"
+                class="ava-surface rounded-lg px-3 py-1.5 text-sm focus:outline-none">
+          <option value="default">Tema Padrão</option>
+          <option value="sesi">Tema Institucional (SESI)</option>
+          <option value="dark">Modo Escuro</option>
+          <option value="high-contrast">Alto Contraste (Acessibilidade)</option>
+        </select>
+
+        <a href="/swagger" target="_blank" class="text-xs sm:text-sm underline ava-text-secondary hover:opacity-80">Swagger API</a>
+        <a href="/health" target="_blank" class="text-xs sm:text-sm underline ava-text-secondary hover:opacity-80">Health</a>
+
+        <div id="userHeaderInfo" class="hidden items-center gap-2">
+          <span id="userBadgeRole" class="ava-badge text-xs px-2.5 py-1 rounded-full font-medium"></span>
+          <span id="userPointsBadge" class="ava-muted text-xs px-2.5 py-1 rounded-full font-semibold"></span>
+          <button id="logoutBtn" class="text-xs px-3 py-1.5 rounded-lg border border-red-400 text-red-500 hover:bg-red-50">Sair</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast de Notificações / Plugins -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm"></div>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Painel de Autenticação -->
+    <section id="authSection" class="ava-surface rounded-2xl p-6 max-w-2xl mx-auto shadow-sm">
+      <h2 class="text-xl font-bold mb-1">Acesso ao Ambiente Virtual de Aprendizagem</h2>
+      <p class="text-sm ava-text-secondary mb-5">Entre com sua conta ou utilize um dos perfis demonstrativos abaixo para testar RBAC, Plugins, Quizzes, Relatórios e LGPD.</p>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-5">
+        <button onclick="quickLogin('aluno@eduflow.edu.br', 'Sesi@2026')" class="ava-muted hover:opacity-90 rounded-xl p-3 text-left text-xs border border-transparent hover:border-blue-400">
+          <div class="font-bold">Demo Aluno</div>
+          <div class="ava-text-secondary">Aulas, Quizzes, Badges</div>
+        </button>
+        <button onclick="quickLogin('instrutor@eduflow.edu.br', 'Sesi@2026')" class="ava-muted hover:opacity-90 rounded-xl p-3 text-left text-xs border border-transparent hover:border-blue-400">
+          <div class="font-bold">Demo Instrutor</div>
+          <div class="ava-text-secondary">Relatórios &amp; CSV</div>
+        </button>
+        <button onclick="quickLogin('admin@eduflow.edu.br', 'Sesi@2026')" class="ava-muted hover:opacity-90 rounded-xl p-3 text-left text-xs border border-transparent hover:border-blue-400">
+          <div class="font-bold">Demo Admin</div>
+          <div class="ava-text-secondary">Governança, Backup &amp; LGPD</div>
+        </button>
+      </div>
+
+      <form id="loginForm" class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium mb-1">E-mail</label>
+          <input id="loginEmail" type="email" required placeholder="aluno@eduflow.edu.br"
+                 class="w-full ava-surface rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Senha</label>
+          <input id="loginPassword" type="password" required placeholder="Sesi@2026"
+                 class="w-full ava-surface rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <button type="submit" class="w-full ava-btn-primary py-2.5 rounded-lg font-semibold text-sm">
+          Entrar no AVA
+        </button>
+      </form>
+    </section>
+
+    <!-- Área Logada -->
+    <div id="appSection" class="hidden space-y-6">
+
+      <!-- Tabs de Navegação -->
+      <nav class="flex flex-wrap gap-2 border-b pb-3" style="border-color: var(--border-color)">
+        <button onclick="showTab('courses')" class="tab-btn ava-btn-primary px-4 py-2 rounded-lg text-sm font-medium" data-tab="courses">Cursos &amp; Sala de Aula</button>
+        <button id="tabReportsBtn" onclick="showTab('reports')" class="tab-btn ava-surface px-4 py-2 rounded-lg text-sm font-medium hidden" data-tab="reports">Indicadores &amp; Relatórios</button>
+        <button onclick="showTab('plugins')" class="tab-btn ava-surface px-4 py-2 rounded-lg text-sm font-medium" data-tab="plugins">Plugins &amp; LGPD</button>
+      </nav>
+
+      <!-- TAB 1: Cursos -->
+      <section id="tab-courses" class="space-y-6">
+        <div id="coursesGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+
+        <!-- Detalhe do Curso / Sala de Aula Interativa -->
+        <div id="courseDetailPanel" class="hidden ava-surface rounded-2xl p-6 space-y-5 shadow-sm">
+          <div class="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <span id="detailCategory" class="ava-badge text-xs px-2.5 py-1 rounded-full"></span>
+              <h3 id="detailTitle" class="text-2xl font-bold mt-2"></h3>
+              <p id="detailDescription" class="text-sm ava-text-secondary mt-1"></p>
+            </div>
+            <div class="text-right">
+              <div id="detailProgressText" class="text-sm font-bold">Progresso: 0%</div>
+              <div class="w-44 h-2.5 ava-muted rounded-full overflow-hidden mt-1">
+                <div id="detailProgressBar" class="h-full ava-btn-primary transition-all duration-300" style="width: 0%"></div>
+              </div>
+              <div id="detailCertificate" class="text-xs font-semibold text-emerald-600 mt-1"></div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div id="modulesList" class="space-y-3 lg:col-span-1"></div>
+            <div id="lessonViewer" class="ava-muted rounded-xl p-5 lg:col-span-2 space-y-4">
+              <p class="text-sm ava-text-secondary">Selecione uma aula ou avaliação ao lado para iniciar seus estudos.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: Relatórios & Indicadores (Admin / Instructor) -->
+      <section id="tab-reports" class="hidden space-y-6">
+        <div id="kpiGrid" class="grid grid-cols-2 md:grid-cols-4 gap-4"></div>
+
+        <div class="ava-surface rounded-2xl p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="text-lg font-bold">Exportação de Relatórios &amp; Operação</h3>
+              <p class="text-sm ava-text-secondary">Exporte indicadores em CSV (com e-mail mascarado pela LGPD) ou realize backup lógico completo em JSON.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button id="exportCsvBtn" onclick="exportFirstCourseCsv()" class="ava-btn-primary px-4 py-2 rounded-lg text-sm font-medium">Exportar CSV do Curso</button>
+              <button id="backupJsonBtn" onclick="downloadBackupJson()" class="hidden ava-surface px-4 py-2 rounded-lg text-sm font-medium">Backup JSON (Admin)</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: Plugins & Privacidade LGPD -->
+      <section id="tab-plugins" class="hidden grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="ava-surface rounded-2xl p-6 space-y-4">
+          <h3 class="text-lg font-bold">Plugins Ativos no AVA (DI Extensível)</h3>
+          <p class="text-sm ava-text-secondary">Módulos carregados dinamicamente via interface <code>IAvaPlugin</code>:</p>
+          <div id="pluginsList" class="space-y-3"></div>
+        </div>
+
+        <div class="ava-surface rounded-2xl p-6 space-y-4">
+          <h3 class="text-lg font-bold">Privacidade &amp; LGPD (Art. 18)</h3>
+          <p class="text-sm ava-text-secondary">Exerça seus direitos de portabilidade e transparência sobre seus dados pessoais armazenados na plataforma.</p>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="exportMyLgpdData()" class="ava-btn-primary px-4 py-2 rounded-lg text-sm font-medium">Exportar Meus Dados (JSON)</button>
+          </div>
+          <pre id="lgpdPreview" class="hidden ava-muted p-3 rounded-lg text-xs overflow-x-auto max-h-60"></pre>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <footer class="ava-surface py-4 text-center text-xs ava-text-secondary mt-auto">
+    EduFlow AVA • Desenvolvido em .NET 10, PostgreSQL, Clean Architecture, SOLID, LGPD &amp; Tailwind CSS
+  </footer>
+
+  <script src="/js/app.js"></script>
+</body>
+</html>

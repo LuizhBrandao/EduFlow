@@ -1,0 +1,22 @@
+# .NET / Visual Studio
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+TestResults/
+coverage*.xml
+*.nupkg
+
+# Environment / Secrets
+.env
+.env.*
+appsettings.Local.json
+
+# OS / Editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

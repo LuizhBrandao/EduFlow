@@ -1,0 +1,101 @@
+:root,
+[data-theme="default"] {
+  --bg-page: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-muted: #f1f5f9;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --brand-primary: #2563eb;
+  --brand-primary-hover: #1d4ed8;
+  --brand-accent: #10b981;
+  --border-color: #e2e8f0;
+}
+
+[data-theme="sesi"] {
+  --bg-page: #fafafa;
+  --bg-surface: #ffffff;
+  --bg-muted: #fef2f2;
+  --text-primary: #18181b;
+  --text-secondary: #52525b;
+  --brand-primary: #c8102e;
+  --brand-primary-hover: #a00c24;
+  --brand-accent: #004b87;
+  --border-color: #fecaca;
+}
+
+[data-theme="dark"] {
+  --bg-page: #0f172a;
+  --bg-surface: #1e293b;
+  --bg-muted: #334155;
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --brand-primary: #38bdf8;
+  --brand-primary-hover: #0ea5e9;
+  --brand-accent: #34d399;
+  --border-color: #334155;
+}
+
+[data-theme="high-contrast"] {
+  --bg-page: #000000;
+  --bg-surface: #111111;
+  --bg-muted: #1f1f1f;
+  --text-primary: #ffffff;
+  --text-secondary: #fde047;
+  --brand-primary: #facc15;
+  --brand-primary-hover: #eab308;
+  --brand-accent: #22d3ee;
+  --border-color: #ffffff;
+}
+
+html,
+body {
+  background-color: var(--bg-page) !important;
+  color: var(--text-primary) !important;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+.ava-surface {
+  background-color: var(--bg-surface) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-color);
+}
+
+.ava-muted {
+  background-color: var(--bg-muted) !important;
+  color: var(--text-primary) !important;
+}
+
+input.ava-surface,
+select.ava-surface,
+textarea.ava-surface {
+  color: var(--text-primary) !important;
+  background-color: var(--bg-surface) !important;
+}
+
+.ava-text-secondary {
+  color: var(--text-secondary) !important;
+}
+
+.ava-btn-primary {
+  background-color: var(--brand-primary);
+  color: #ffffff;
+}
+
+[data-theme="high-contrast"] .ava-btn-primary {
+  color: #000000;
+  font-weight: 700;
+}
+
+.ava-btn-primary:hover {
+  background-color: var(--brand-primary-hover);
+}
+
+.ava-badge {
+  background-color: var(--brand-accent);
+  color: #ffffff;
+}
+
+[data-theme="high-contrast"] .ava-badge {
+  color: #000000;
+  font-weight: 700;
+}

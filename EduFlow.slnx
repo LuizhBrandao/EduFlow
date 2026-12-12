@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EduFlow.Api/EduFlow.Api.csproj" />
+    <Project Path="src/EduFlow.Application/EduFlow.Application.csproj" />
+    <Project Path="src/EduFlow.Domain/EduFlow.Domain.csproj" />
+    <Project Path="src/EduFlow.Infrastructure/EduFlow.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EduFlow.Tests/EduFlow.Tests.csproj" />
+  </Folder>
+</Solution>
