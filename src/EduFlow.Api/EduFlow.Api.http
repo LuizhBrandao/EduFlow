@@ -1,6 +1,47 @@
 @EduFlow.Api_HostAddress = http://localhost:5216
+@JwtToken = SEU_TOKEN_JWT_AQUI
 
-GET {{EduFlow.Api_HostAddress}}/weatherforecast/
+### 1. Health Check (Liveness & Readiness)
+GET {{EduFlow.Api_HostAddress}}/health/live
 Accept: application/json
 
 ###
+GET {{EduFlow.Api_HostAddress}}/health/ready
+Accept: application/json
+
+### 2. Autenticação — Login Demonstrativo (Aluno)
+POST {{EduFlow.Api_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "aluno@eduflow.edu.br",
+  "password": "Sesi@2026"
+}
+
+### 3. Autenticação — Perfil Autenticado
+GET {{EduFlow.Api_HostAddress}}/api/auth/me
+Authorization: Bearer {{JwtToken}}
+Accept: application/json
+
+### 4. Catálogo Público de Cursos
+GET {{EduFlow.Api_HostAddress}}/api/courses
+Accept: application/json
+
+### 5. Plugins Carregados via DI
+GET {{EduFlow.Api_HostAddress}}/api/plugins
+Accept: application/json
+
+### 6. Minhas Matrículas
+GET {{EduFlow.Api_HostAddress}}/api/enrollments/my
+Authorization: Bearer {{JwtToken}}
+Accept: application/json
+
+### 7. Dashboard de Indicadores (Admin / Instructor)
+GET {{EduFlow.Api_HostAddress}}/api/reports/overview
+Authorization: Bearer {{JwtToken}}
+Accept: application/json
+
+### 8. Portabilidade de Dados Pessoais — Art. 18 LGPD
+GET {{EduFlow.Api_HostAddress}}/api/lgpd/my-data/export
+Authorization: Bearer {{JwtToken}}
+Accept: application/json

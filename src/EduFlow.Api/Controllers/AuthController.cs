@@ -1,79 +1,59 @@
 using System.Security.Claims;
-using System.Text.Json;
 using EduFlow.Application.DTOs;
-using EduFlow.Application.Interfaces;
-using EduFlow.Domain.Entities;
-using EduFlow.Domain.Enums;
+using EduFlow.Application.UseCases;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace EduFlow.Api.Controllers;
 
 [ApiController]
 [Route("api/auth")]
-public sealed class AuthController(
-    IEduFlowRepository repo,
-    IPasswordHasher hasher,
-    IJwtTokenService jwt,
-    IDataMasker masker) : ControllerBase
+public sealed class AuthController(AuthUseCases authUseCases) : ControllerBase
 {
     [HttpPost("register")]
     [AllowAnonymous]
+    [EnableRateLimiting("auth")]
+    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Register([FromBody] RegisterRequest request, CancellationToken ct)
     {
-        var existing = await repo.GetUserByEmailAsync(request.Email, ct);
-        if (existing is not null)
-            return Conflict(new { error = "Já existe um usuário cadastrado com este e-mail." });
-
-        var role = User.IsInRole("Admin") ? request.Role : UserRole.Student;
-        var user = new User(request.FullName, request.Email, hasher.Hash(request.Password), role);
-
-        await repo.AddUserAsync(user, ct);
-        await repo.AddAuditLogAsync(new AuditLog(
-            user.Id, "USER_REGISTER", "User", user.Id.ToString(),
-            masker.MaskPayload(JsonSerializer.Serialize(new { email = masker.MaskEmail(user.Email), role = role.ToString() })),
-            HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1"), ct);
-        await repo.SaveChangesAsync(ct);
-
-        var token = jwt.GenerateToken(user);
-        return Created("", new AuthResponse(token, user.Id, user.FullName, user.Email, user.Role.ToString(), user.Points, user.Badges));
+        var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        var response = await authUseCases.RegisterAsync(request, User.IsInRole("Admin"), ipAddress, ct);
+        return CreatedAtAction(nameof(Me), null, response);
     }
 
     [HttpPost("login")]
     [AllowAnonymous]
+    [EnableRateLimiting("auth")]
+    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
-        var user = await repo.GetUserByEmailAsync(request.Email, ct);
-        if (user is null || !user.IsActive || !hasher.Verify(request.Password, user.PasswordHash))
-            return Unauthorized(new { error = "Credenciais inválidas ou conta inativa." });
+        var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        var response = await authUseCases.LoginAsync(request, ipAddress, ct);
 
-        var token = jwt.GenerateToken(user);
-        await repo.AddAuditLogAsync(new AuditLog(
-            user.Id, "USER_LOGIN", "User", user.Id.ToString(),
-            $"{{\"email\":\"{masker.MaskEmail(user.Email)}\"}}",
-            HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1"), ct);
-        await repo.SaveChangesAsync(ct);
+        if (response is null)
+        {
+            return Problem(
+                statusCode: StatusCodes.Status401Unauthorized,
+                title: "Falha de Autenticação",
+                detail: "Credenciais inválidas ou conta inativa.");
+        }
 
-        return Ok(new AuthResponse(token, user.Id, user.FullName, user.Email, user.Role.ToString(), user.Points, user.Badges));
+        return Ok(response);
     }
 
     [HttpGet("me")]
     [Authorize]
+    [ProducesResponseType(typeof(UserProfileResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Me(CancellationToken ct)
     {
         var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-        var user = await repo.GetUserByIdAsync(userId, ct);
-        if (user is null) return NotFound();
-
-        return Ok(new
-        {
-            user.Id,
-            user.FullName,
-            user.Email,
-            Role = user.Role.ToString(),
-            user.Points,
-            user.Badges,
-            user.CreatedAt
-        });
+        var profile = await authUseCases.GetProfileAsync(userId, ct);
+        return Ok(profile);
     }
 }

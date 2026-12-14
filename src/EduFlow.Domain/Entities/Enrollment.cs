@@ -1,15 +1,18 @@
 using EduFlow.Domain.Enums;
+using EduFlow.Domain.Exceptions;
 
 namespace EduFlow.Domain.Entities;
 
 public class Enrollment
 {
+    private List<Guid> _completedLessonIds = new();
+
     public Guid Id { get; private set; } = Guid.NewGuid();
     public Guid CourseId { get; private set; }
     public Guid StudentId { get; private set; }
     public EnrollmentStatus Status { get; private set; } = EnrollmentStatus.Active;
     public decimal ProgressPercent { get; private set; }
-    public List<Guid> CompletedLessonIds { get; private set; } = new();
+    public IReadOnlyList<Guid> CompletedLessonIds => _completedLessonIds.AsReadOnly();
     public string? CertificateCode { get; private set; }
     public DateTime EnrolledAt { get; private set; } = DateTime.UtcNow;
     public DateTime? CompletedAt { get; private set; }
@@ -18,21 +21,37 @@ public class Enrollment
 
     public Enrollment(Guid courseId, Guid studentId)
     {
+        if (courseId == Guid.Empty)
+            throw new DomainException("Identificador do curso é obrigatório.");
+        if (studentId == Guid.Empty)
+            throw new DomainException("Identificador do aluno é obrigatório.");
+
         CourseId = courseId;
         StudentId = studentId;
     }
 
-    public bool CompleteLesson(Guid lessonId, int totalCourseLessons)
+    public bool CompleteLesson(Guid lessonId, int totalCourseLessons, IReadOnlySet<Guid>? validCourseLessonIds = null)
     {
-        if (!CompletedLessonIds.Contains(lessonId))
+        if (Status == EnrollmentStatus.Cancelled)
+            throw new DomainException("Não é permitido concluir aulas em uma matrícula cancelada.");
+        if (lessonId == Guid.Empty)
+            throw new DomainException("Identificador da aula inválido.");
+        if (validCourseLessonIds is not null && !validCourseLessonIds.Contains(lessonId))
+            throw new DomainException("A aula informada não pertence ao curso desta matrícula.");
+
+        if (totalCourseLessons <= 0)
+            return false;
+
+        if (!_completedLessonIds.Contains(lessonId))
         {
-            CompletedLessonIds.Add(lessonId);
+            _completedLessonIds.Add(lessonId);
         }
 
-        if (totalCourseLessons > 0)
-        {
-            ProgressPercent = Math.Min(100m, Math.Round((decimal)CompletedLessonIds.Count / totalCourseLessons * 100m, 2));
-        }
+        int validCompletedCount = validCourseLessonIds is not null
+            ? _completedLessonIds.Count(validCourseLessonIds.Contains)
+            : _completedLessonIds.Count;
+
+        ProgressPercent = Math.Min(100m, Math.Round((decimal)validCompletedCount / totalCourseLessons * 100m, 2));
 
         if (ProgressPercent >= 100m && Status != EnrollmentStatus.Completed)
         {
@@ -46,33 +65,22 @@ public class Enrollment
 
     public void IssueCertificate(string certificateCode)
     {
+        if (Status != EnrollmentStatus.Completed)
+            throw new DomainException("O certificado digital só pode ser emitido para matrículas 100% concluídas.");
+        if (string.IsNullOrWhiteSpace(certificateCode))
+            throw new DomainException("O código do certificado digital é obrigatório.");
+
         if (string.IsNullOrWhiteSpace(CertificateCode))
         {
-            CertificateCode = certificateCode;
+            CertificateCode = certificateCode.Trim();
         }
     }
-}
 
-public class AuditLog
-{
-    public Guid Id { get; private set; } = Guid.NewGuid();
-    public Guid? UserId { get; private set; }
-    public string Action { get; private set; } = string.Empty;
-    public string EntityName { get; private set; } = string.Empty;
-    public string EntityId { get; private set; } = string.Empty;
-    public string MaskedPayload { get; private set; } = string.Empty;
-    public string IpAddress { get; private set; } = "127.0.0.1";
-    public DateTime OccurredAt { get; private set; } = DateTime.UtcNow;
-
-    private AuditLog() { }
-
-    public AuditLog(Guid? userId, string action, string entityName, string entityId, string maskedPayload, string ipAddress)
+    public void Cancel()
     {
-        UserId = userId;
-        Action = action;
-        EntityName = entityName;
-        EntityId = entityId;
-        MaskedPayload = maskedPayload;
-        IpAddress = ipAddress;
+        if (Status == EnrollmentStatus.Completed)
+            throw new DomainException("Não é possível cancelar uma matrícula já concluída e certificada.");
+
+        Status = EnrollmentStatus.Cancelled;
     }
 }

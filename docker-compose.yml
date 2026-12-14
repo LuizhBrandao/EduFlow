@@ -3,12 +3,14 @@ services:
     image: postgres:16-alpine
     container_name: eduflow-postgres
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-eduflow}
       POSTGRES_USER: ${POSTGRES_USER:-eduflow_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-eduflow_dev_pass}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - eduflow_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -26,6 +28,8 @@ services:
       dockerfile: Dockerfile
     container_name: eduflow-api
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       postgres:
         condition: service_healthy
@@ -33,10 +37,22 @@ services:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
       ASPNETCORE_HTTP_PORTS: "8080"
       UseInMemoryDatabase: "false"
+      Swagger__Enabled: ${SWAGGER_ENABLED:-true}
       ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-eduflow};Username=${POSTGRES_USER:-eduflow_user};Password=${POSTGRES_PASSWORD:-eduflow_dev_pass}"
-      Jwt__SecretKey: ${JWT_SECRET_KEY:-EduFlow-Super-Secret-Key-SESI-SP-2026-Min32Chars!}
+      Jwt__SecretKey: ${JWT_SECRET_KEY:-EduFlow-LocalCompose-ChangeMe-In-Production-Min32Bytes!}
     ports:
       - "8080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:8080/health/ready || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.75"
+          memory: 512M
     networks:
       - eduflow-net
 

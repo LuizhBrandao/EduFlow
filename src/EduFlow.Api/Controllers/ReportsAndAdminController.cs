@@ -1,126 +1,114 @@
 using System.Security.Claims;
-using EduFlow.Application.Interfaces;
-using EduFlow.Application.Plugins;
-using EduFlow.Domain.Entities;
-using EduFlow.Domain.Enums;
+using EduFlow.Application.DTOs;
+using EduFlow.Application.UseCases;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace EduFlow.Api.Controllers;
 
 [ApiController]
-[Authorize]
-public sealed class ReportsAndAdminController(
-    IEduFlowRepository repo,
-    IDataMasker masker,
-    ICsvExporter csvExporter,
-    ILogicalBackupService backupService,
-    PluginDispatcher plugins) : ControllerBase
+[Route("api/reports")]
+[Authorize(Roles = "Admin,Instructor")]
+public sealed class ReportsController(GovernanceAndLgpdUseCases governanceUseCases) : ControllerBase
 {
-    [HttpGet("api/reports/overview")]
-    [Authorize(Roles = "Admin,Instructor")]
+    [HttpGet("overview")]
+    [ProducesResponseType(typeof(ReportOverviewDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> Overview(CancellationToken ct)
     {
-        var users = await repo.GetAllUsersAsync(ct);
-        var enrollments = await repo.GetAllEnrollmentsAsync(ct);
-        var attempts = await repo.GetAllQuizAttemptsAsync(ct);
-        var courses = await repo.GetCoursesAsync(onlyPublished: false, ct);
-
-        var totalEnrollments = enrollments.Count;
-        var completedEnrollments = enrollments.Count(e => e.Status == EnrollmentStatus.Completed);
-        var completionRate = totalEnrollments > 0 ? Math.Round((decimal)completedEnrollments / totalEnrollments * 100m, 2) : 0m;
-        var avgQuizScore = attempts.Count > 0 ? Math.Round(attempts.Average(a => a.Score), 2) : 0m;
-
-        return Ok(new
-        {
-            ActiveStudents = users.Count(u => u.Role == UserRole.Student && u.IsActive),
-            TotalCourses = courses.Count,
-            TotalEnrollments = totalEnrollments,
-            CompletedEnrollments = completedEnrollments,
-            CompletionRatePercent = completionRate,
-            AverageQuizScore = avgQuizScore,
-            TotalQuizAttempts = attempts.Count
-        });
+        var overview = await governanceUseCases.GetReportOverviewAsync(ct);
+        return Ok(overview);
     }
 
-    [HttpGet("api/reports/courses/{courseId:guid}/export-csv")]
-    [Authorize(Roles = "Admin,Instructor")]
+    [HttpGet("courses/{courseId:guid}/export-csv")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ExportCourseCsv(Guid courseId, CancellationToken ct)
     {
-        var enrollments = await repo.GetEnrollmentsByCourseAsync(courseId, ct);
-        var users = (await repo.GetAllUsersAsync(ct)).ToDictionary(u => u.Id);
+        var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
 
-        var rows = enrollments.Select(e =>
-        {
-            var u = users.GetValueOrDefault(e.StudentId);
-            return (
-                StudentName: u?.FullName ?? "Desconhecido",
-                EmailMasked: masker.MaskEmail(u?.Email ?? ""),
-                Status: e.Status.ToString(),
-                ProgressPercent: e.ProgressPercent,
-                CertificateCode: e.CertificateCode
-            );
-        });
+        var (bytes, fileName) = await governanceUseCases.ExportCourseReportCsvAsync(
+            courseId,
+            userId,
+            isAdmin: User.IsInRole("Admin"),
+            ipAddress,
+            ct);
 
-        var bytes = csvExporter.ExportCourseReportCsv(rows);
-        return File(bytes, "text/csv; charset=utf-8", $"relatorio-curso-{courseId:N}.csv");
+        return File(bytes, "text/csv; charset=utf-8", fileName);
     }
+}
 
-    [HttpGet("api/lgpd/my-data/export")]
+[ApiController]
+[Route("api/lgpd")]
+[Authorize]
+public sealed class LgpdPrivacyController(GovernanceAndLgpdUseCases governanceUseCases) : ControllerBase
+{
+    [HttpGet("my-data/export")]
+    [ProducesResponseType(typeof(LgpdPersonalDataExportDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> ExportMyData(CancellationToken ct)
     {
         var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-        var user = await repo.GetUserByIdAsync(userId, ct);
-        if (user is null) return NotFound();
+        var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
 
-        var enrollments = await repo.GetEnrollmentsByStudentAsync(userId, ct);
-        var attempts = await repo.GetQuizAttemptsByStudentAsync(userId, ct);
-
-        return Ok(new
-        {
-            LgpdNotice = "Exportação de dados pessoais conforme Art. 18 da LGPD (Portabilidade).",
-            ExportedAtUtc = DateTime.UtcNow,
-            Profile = new { user.Id, user.FullName, user.Email, Role = user.Role.ToString(), user.Points, user.Badges, user.CreatedAt },
-            Enrollments = enrollments,
-            QuizAttempts = attempts
-        });
+        var export = await governanceUseCases.ExportMyDataAsync(userId, ipAddress, ct);
+        return Ok(export);
     }
 
-    [HttpPost("api/lgpd/my-data/anonymize")]
+    [HttpPut("my-data")]
+    [ProducesResponseType(typeof(UserProfileResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> RectifyMyData([FromBody] UpdateMyDataRequest request, CancellationToken ct)
+    {
+        var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+
+        var updatedProfile = await governanceUseCases.RectifyMyDataAsync(userId, request, ipAddress, ct);
+        return Ok(updatedProfile);
+    }
+
+    [HttpPost("my-data/anonymize")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> AnonymizeMyData(CancellationToken ct)
     {
         var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-        var user = await repo.GetUserByIdAsync(userId, ct);
-        if (user is null) return NotFound();
+        var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
 
-        user.Anonymize();
-        await repo.AddAuditLogAsync(new AuditLog(
-            user.Id, "LGPD_ANONYMIZE", "User", user.Id.ToString(),
-            "{\"reason\":\"Solicitação do titular (Direito ao Esquecimento)\"}",
-            HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1"), ct);
-        await repo.SaveChangesAsync(ct);
-
-        return Ok(new { message = "Dados pessoais anonimizados com sucesso conforme LGPD." });
+        await governanceUseCases.AnonymizeMyDataAsync(userId, ipAddress, ct);
+        return Ok(new { message = "Dados pessoais anonimizados com sucesso conforme Art. 18 da LGPD." });
     }
 
-    [HttpGet("api/lgpd/audit-logs")]
+    [HttpGet("audit-logs")]
     [Authorize(Roles = "Admin")]
-    public async Task<IActionResult> AuditLogs(CancellationToken ct)
+    [ProducesResponseType(typeof(IReadOnlyList<AuditLogDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> AuditLogs([FromQuery] int take = 50, CancellationToken ct = default)
     {
-        var logs = await repo.GetAuditLogsAsync(50, ct);
+        var logs = await governanceUseCases.GetAuditLogsAsync(take, ct);
         return Ok(logs);
     }
+}
 
+[ApiController]
+public sealed class AdminOperationsController(GovernanceAndLgpdUseCases governanceUseCases) : ControllerBase
+{
     [HttpGet("api/admin/backup/export-json")]
     [Authorize(Roles = "Admin")]
-    public async Task<IActionResult> BackupJson(CancellationToken ct)
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    public async Task<IActionResult> BackupJson([FromQuery] bool anonymizePii = false, CancellationToken ct = default)
     {
-        var json = await backupService.ExportDatabaseAsJsonAsync(ct);
-        var bytes = System.Text.Encoding.UTF8.GetBytes(json);
-        return File(bytes, "application/json", $"eduflow-backup-{DateTime.UtcNow:yyyyMMdd-HHmmss}.json");
+        var adminUserId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+
+        var (bytes, fileName) = await governanceUseCases.ExportBackupJsonAsync(adminUserId, anonymizePii, ipAddress, ct);
+        return File(bytes, "application/json; charset=utf-8", fileName);
     }
 
+    [HttpGet("api/plugins")]
     [HttpGet("api/admin/plugins")]
     [AllowAnonymous]
-    public IActionResult ListPlugins() => Ok(plugins.ListLoadedPlugins());
+    [ProducesResponseType(typeof(IReadOnlyList<PluginDescriptorDto>), StatusCodes.Status200OK)]
+    public IActionResult ListPlugins() => Ok(governanceUseCases.ListPlugins());
 }

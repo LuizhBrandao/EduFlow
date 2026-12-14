@@ -1,71 +1,70 @@
-# EduFlow AVA — Ambiente Virtual de Aprendizagem Modular
+# EduFlow AVA — Ambiente Virtual de Aprendizagem Modular (.NET 10)
 
-Projeto full-stack desenvolvido em **C# (.NET 10)**, **PostgreSQL**, **HTML5, CSS3, JavaScript e Tailwind CSS**, projetado especificamente para demonstrar domínio técnico em **Educação a Distância (EaD)**, **Ambientes Virtuais de Aprendizagem (AVA/LMS)**, **APIs REST**, **Segurança da Informação (RBAC + LGPD)** e **DevOps**.
+Plataforma full-stack de **Educação a Distância (EaD)** construída em **C# (.NET 10)**, **PostgreSQL 16**, **Clean Architecture + DDD + SOLID** e **Portal Web Responsivo (WCAG AA + Tailwind CSS)**, projetada com foco em **extensibilidade por Plugins (`IAvaPlugin`)**, **Segurança OWASP Top 10 (RBAC + Anti-BOLA + Rate Limiting + CSP)**, **Conformidade Integral LGPD (Art. 18 & Art. 46)** e **Engenharia DevSecOps/SRE**.
 
 ---
 
-## Alinhamento com a Vaga (Desenvolvedor de Sistemas I — SESI SP)
+## Destaques Técnicos & Alinhamento de Engenharia
 
-| Requisito / Atividade da Vaga | Como o EduFlow AVA atende |
+| Pilar | Implementação no EduFlow AVA |
 | :--- | :--- |
-| **HTML, CSS, JavaScript e Design Responsivo** | Frontend responsivo (mobile-first) com Tailwind CSS via CDN e JavaScript modular consumindo a API REST. |
-| **Personalização de Temas para AVA** | Motor de temas via CSS Custom Properties (`Padrão`, `Institucional SESI`, `Modo Escuro` e `Alto Contraste` para acessibilidade). |
-| **Desenvolvimento e Customização de Plugins** | Arquitetura extensível baseada na interface `IAvaPlugin` (DI), com `GamificationPlugin` (pontos/badges) e `CertificatePlugin` (certificados digitais). |
-| **Recursos Educacionais Digitais & Avaliações** | Cursos estruturados em módulos, aulas em Markdown, controle de progresso e quizzes interativos com correção automática. |
-| **Usuários, Perfis e Permissões (RBAC)** | Autenticação JWT com perfis `Admin`, `Instructor` e `Student` e políticas de autorização por endpoint. |
-| **Segurança da Informação e LGPD** | Hash de senhas com PBKDF2, mascaramento de dados sensíveis em logs de auditoria (`SensitiveDataMasker`), portabilidade (`/api/lgpd/my-data/export`) e anonimização (`/api/lgpd/my-data/anonymize`). |
-| **Relatórios e Indicadores** | Dashboard com taxa de conclusão, média de notas e alunos ativos + exportação em **CSV** com e-mails mascarados. |
-| **Backup, Monitoramento e DevOps** | Endpoint de backup lógico JSON (`/api/admin/backup/export-json`), Health Check (`/health`), Docker Compose com PostgreSQL 16 e CI no GitHub Actions. |
+| **Clean Architecture, DDD & SOLID** | 4 camadas isoladas (`Domain`, `Application`, `Infrastructure`, `Api`), entidades ricas com coleções encapsuladas (`IReadOnlyList<T>`), Objeto de Valor `EmailAddress`, Casos de Uso dedicados, repositórios segregados por Agregado (ISP) e `IUnitOfWork` atômico. |
+| **Motor de Plugins (`IAvaPlugin`)** | Arquitetura extensível via Injeção de Dependência com `GamificationPlugin` (pontos + badges `"Quiz Master"` e `"Concluinte EaD"`) e `CertificatePlugin` (certificado digital verificável `EDF-YYYY-XXXXXX`), executados em transação única atômica. |
+| **Frontend Responsivo & 4 Temas Acessíveis** | Portal mobile-first com atributos ARIA/WCAG 2.1 AA, sanitização estrita Anti-XSS (`escapeHtml`), suporte a `ProblemDetails` (RFC 7807) e 4 temas via CSS Custom Properties (`Padrão`, `Institucional SESI`, `Modo Escuro` e `Alto Contraste`). |
+| **Segurança AppSec (OWASP Top 10)** | JWT com revogação imediata por `SecurityStamp`, PBKDF2-SHA256 (`210.000` iterações + `FixedTimeEquals`), proteção BOLA/IDOR horizontal entre instrutores, validação anti-fraude em aulas/quizzes, proteção contra CSV Formula Injection, Rate Limiting em `/api/auth` e Security Headers (`CSP`, `X-Frame-Options: DENY`, `nosniff`). |
+| **Privacidade & LGPD (Lei 13.709/2018)** | Portabilidade estruturada (`GET /api/lgpd/my-data/export`), Retificação Cadastral (`PUT /api/lgpd/my-data`), Direito à Anonimização com revogação instantânea de sessão (`POST /api/lgpd/my-data/anonymize`), proteção anti-lockout do último Admin e `SensitiveDataMasker` em logs e relatórios CSV. |
+| **Observabilidade, SRE & DevSecOps** | Probes segregadas `/health/live` e `/health/ready` (`DbContextReadinessHealthCheck`), rastreamento `X-Correlation-ID` com escopo estruturado de logs, Swagger + ReDoc (`/redoc`), `Dockerfile` Alpine non-root, `docker-compose.yml` endurecido, manifestos Kubernetes (`k8s/` com HPA) e CI GitHub Actions com gate de cobertura $\ge 85\%$ + scan NuGet + Trivy CVE Scan. |
 
 ---
 
-## Arquitetura (Clean Architecture + DDD + SOLID)
+## Estrutura da Solução
 
 ```text
-EduFlow.sln
+EduFlow.slnx
 ├── src/
-│   ├── EduFlow.Domain/          # Entidades DDD, Enums e contrato IAvaPlugin (zero dependências externas)
-│   ├── EduFlow.Application/     # DTOs, Interfaces, PluginDispatcher, GamificationPlugin e CertificatePlugin
-│   ├── EduFlow.Infrastructure/  # EF Core (PostgreSQL), JWT, PBKDF2, LGPD Masker, CSV/JSON Export e Seeder
-│   └── EduFlow.Api/             # Controllers REST, Swagger, HealthChecks e Frontend responsivo (wwwroot)
-└── tests/
-    └── EduFlow.Tests/           # Testes automatizados xUnit (Regras de Domínio, LGPD e Plugins)
+│   ├── EduFlow.Domain/          # Entidades DDD ricas, Value Objects, Exceções de Domínio e contrato IAvaPlugin
+│   ├── EduFlow.Application/     # Casos de Uso, DTOs validados, Interfaces ISP, Hot Cache e Plugins do AVA
+│   ├── EduFlow.Infrastructure/  # EF Core (IEntityTypeConfiguration, AsNoTracking/AsSplitQuery), JWT, PBKDF2, CSV e Backup
+│   └── EduFlow.Api/             # Controllers REST, RFC 7807 ProblemDetails, Middlewares, HealthChecks e Portal Web (wwwroot)
+├── tests/
+│   ├── EduFlow.Tests/           # Pirâmide de Testes: Unitários (xUnit + Moq), Integração (WebApplicationFactory) e BDD (.feature)
+│   └── load/                    # Script k6 de Smoke, Load e Spike Test com thresholds de latência p95/p99
+├── k8s/                         # Manifestos Kubernetes prontos para EKS/AKS (Deployment, Service, ConfigMap, Secret, HPA, Ingress)
+└── docs/                        # Documentação Viva: Arquitetura/DDD/ADRs, Matriz LGPD/RIPD e Runbook SRE
 ```
+
+### Documentação Viva (3 Níveis)
+- **Arquitetura, Linguagem Ubíqua & ADRs:** [`docs/ARCHITECTURE-DDD-ADRS.md`](docs/ARCHITECTURE-DDD-ADRS.md)
+- **Segurança OWASP Top 10 & Matriz LGPD / RIPD:** [`docs/SECURITY-LGPD-RIPD.md`](docs/SECURITY-LGPD-RIPD.md)
+- **Governança SRE (SLI/SLO/Error Budget) & Runbook Operacional:** [`docs/SRE-RUNBOOK.md`](docs/SRE-RUNBOOK.md)
 
 ---
 
 ## Como Executar
 
-### Opção 1: Docker Compose (Recomendado — 1 comando com PostgreSQL 16)
+### Opção 1: Docker Compose (PostgreSQL 16 + API Non-Root com Healthchecks)
 ```bash
+cp .env.example .env
 docker compose up --build
 ```
 Acesse:
 - **Portal AVA (Frontend):** `http://localhost:8080`
-- **Swagger / OpenAPI:** `http://localhost:8080/swagger`
-- **Health Check:** `http://localhost:8080/health`
+- **Swagger UI (Interativo):** `http://localhost:8080/swagger`
+- **ReDoc (Documentação Executiva):** `http://localhost:8080/redoc`
+- **Health Checks (Liveness / Readiness):** `http://localhost:8080/health/live` e `http://localhost:8080/health/ready`
 
-### Opção 2: Rodar testes automatizados localmente
+### Opção 2: Execução Local & Suíte Completa de Testes (.NET 10 SDK)
 ```bash
-dotnet test
+dotnet build --configuration Release -warnaserror
+dotnet test --configuration Release --collect:"XPlat Code Coverage"
 ```
 
 ---
 
-## Contas Demonstrativas (Pré-carregadas via Seeder)
+## Contas Demonstrativas (Pré-carregadas via Seeder Idempotente)
 
-| Perfil | E-mail | Senha | O que demonstrar |
+| Perfil | E-mail | Senha | Capacidades Demonstradas |
 | :--- | :--- | :--- | :--- |
-| **Aluno** | `aluno@eduflow.edu.br` | `Sesi@2026` | Matricular em cursos, concluir aulas, responder quizzes, ganhar pontos/badges e certificado digital. |
-| **Instrutor** | `instrutor@eduflow.edu.br` | `Sesi@2026` | Acessar Dashboard de Indicadores e exportar relatório CSV. |
-| **Admin** | `admin@eduflow.edu.br` | `Sesi@2026` | Tudo acima + Backup lógico JSON do banco e logs de auditoria LGPD. |
-
----
-
-## Apresentação
-
-1. **Personalização Visual & Acessibilidade :** No topo do portal, alterne entre os temas Padrão, Institucional (SESI), Modo Escuro e Alto Contraste. Observe como a interface se adapta instantaneamente graças ao uso de CSS Variables e design responsivo.
-2. **Jornada do Aluno & Plugins em Ação :** Clique em Demo Aluno, abra um curso, conclua as aulas e responda ao quiz. Ao finalizar, acompanhe as notificações em tempo real disparadas pelos plugins de gamificação (GamificationPlugin, atribuindo pontos e badges) e certificação (CertificatePlugin, gerando o código do certificado).
-3. **Indicadores, Relatórios & Backup :** Alterne para o perfil **Demo Admin** e acesse a aba **Indicadores & Relatórios**, Confira os KPIs exibidos, faça o download do arquivo **CSV** reparando que os e-mails vêm mascarados em conformidade com a LGPD e baixe também o **Backup JSON**.
-4. **Privacidade (LGPD) & Extensibilidade :** Acesse a aba **Plugins & LGPD**, para visualizar os plugins carregados dinamicamente via injeção de dependência (DI) e clique em **Exportar Meus Dados (JSON)** para testar a portabilidade de dados do usuário..
-5. **Engenharia & DevOps :** Acesse as rotas `/swagger`, e `/health` diretamente no navegador para explorar a documentação interativa da API e verificar o status de saúde do sistema. Todo o projeto foi estruturado sob Clean Architecture, coberto por testes automatizados em xUnit, empacotado em um `Dockerfile` multi-stage rodando como usuário não-root e validado via pipeline de CI no GitHub Actions.
+| **Aluno** | `aluno@eduflow.edu.br` | `Sesi@2026` | Matrícula em cursos publicados, estudo em Markdown, conclusão de aulas, avaliações interativas, pontos/badges, certificado digital e Central LGPD (portabilidade, retificação e anonimização). |
+| **Instrutor** | `instrutor@eduflow.edu.br` | `Sesi@2026` | Publicação e edição dos próprios cursos, autoria de módulos, aulas e avaliações, Dashboard de Indicadores e exportação de relatório CSV com e-mails mascarados. |
+| **Admin** | `admin@eduflow.edu.br` | `Sesi@2026` | Governança integral do catálogo, Backup lógico JSON (padrão ou com PII anonimizada para QA/Homologação) e auditoria de logs LGPD em tempo real. |

@@ -13,6 +13,7 @@ coverage*.xml
 # Environment / Secrets
 .env
 .env.*
+!.env.example
 appsettings.Local.json
 
 # OS / Editors

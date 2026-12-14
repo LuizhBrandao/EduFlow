@@ -1,10 +1,11 @@
+using EduFlow.Application.DTOs;
 using EduFlow.Application.Interfaces;
 using EduFlow.Domain.Enums;
 using EduFlow.Domain.Plugins;
 
 namespace EduFlow.Application.Plugins;
 
-public sealed class GamificationPlugin(IEduFlowRepository repository) : IAvaPlugin
+public sealed class GamificationPlugin(IUserRepository userRepository) : IAvaPlugin
 {
     public string Name => "GamificationPlugin";
     public string Version => "1.0.0";
@@ -15,9 +16,9 @@ public sealed class GamificationPlugin(IEduFlowRepository repository) : IAvaPlug
 
     public async Task<PluginExecutionResult> ExecuteAsync(AvaPluginContext context, CancellationToken ct = default)
     {
-        var user = await repository.GetUserByIdAsync(context.StudentId, ct);
-        if (user is null)
-            return new PluginExecutionResult(Name, false, "Usuário não encontrado.");
+        var user = await userRepository.GetUserByIdAsync(context.StudentId, ct);
+        if (user is null || !user.IsActive)
+            return new PluginExecutionResult(Name, false, "Usuário não encontrado ou inativo.");
 
         int pointsAdded = 0;
         string? badgeAwarded = null;
@@ -47,8 +48,6 @@ public sealed class GamificationPlugin(IEduFlowRepository repository) : IAvaPlug
                 break;
         }
 
-        await repository.SaveChangesAsync(ct);
-
         var metadata = new Dictionary<string, object>
         {
             ["pointsAdded"] = pointsAdded,
@@ -64,7 +63,7 @@ public sealed class GamificationPlugin(IEduFlowRepository repository) : IAvaPlug
     }
 }
 
-public sealed class CertificatePlugin(IEduFlowRepository repository) : IAvaPlugin
+public sealed class CertificatePlugin(IEnrollmentRepository enrollmentRepository) : IAvaPlugin
 {
     public string Name => "CertificatePlugin";
     public string Version => "1.0.0";
@@ -74,15 +73,17 @@ public sealed class CertificatePlugin(IEduFlowRepository repository) : IAvaPlugi
 
     public async Task<PluginExecutionResult> ExecuteAsync(AvaPluginContext context, CancellationToken ct = default)
     {
-        var enrollment = await repository.GetEnrollmentAsync(context.StudentId, context.CourseId, ct);
+        var enrollment = await enrollmentRepository.GetEnrollmentAsync(context.StudentId, context.CourseId, ct);
         if (enrollment is null)
             return new PluginExecutionResult(Name, false, "Matrícula não encontrada.");
+
+        if (enrollment.Status != EnrollmentStatus.Completed)
+            return new PluginExecutionResult(Name, false, "A matrícula ainda não atingiu 100% de conclusão.");
 
         var code = enrollment.CertificateCode
                    ?? $"EDF-{DateTime.UtcNow:yyyy}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
 
         enrollment.IssueCertificate(code);
-        await repository.SaveChangesAsync(ct);
 
         return new PluginExecutionResult(
             Name,
@@ -92,12 +93,15 @@ public sealed class CertificatePlugin(IEduFlowRepository repository) : IAvaPlugi
     }
 }
 
-public sealed class PluginDispatcher(IEnumerable<IAvaPlugin> plugins)
+public sealed class PluginDispatcher(IEnumerable<IAvaPlugin> plugins, IUnitOfWork? unitOfWork = null)
 {
-    public IReadOnlyList<object> ListLoadedPlugins() =>
-        plugins.Select(p => new { p.Name, p.Version, p.Description }).Cast<object>().ToList();
+    public IReadOnlyList<PluginDescriptorDto> ListLoadedPlugins() =>
+        plugins.Select(p => new PluginDescriptorDto(p.Name, p.Version, p.Description)).ToList();
 
-    public async Task<List<PluginExecutionResult>> DispatchAsync(AvaPluginContext context, CancellationToken ct = default)
+    public async Task<List<PluginExecutionResult>> DispatchAsync(
+        AvaPluginContext context,
+        CancellationToken ct = default,
+        bool autoSave = true)
     {
         var results = new List<PluginExecutionResult>();
         foreach (var plugin in plugins.Where(p => p.CanHandle(context.EventType)))
@@ -105,6 +109,12 @@ public sealed class PluginDispatcher(IEnumerable<IAvaPlugin> plugins)
             var result = await plugin.ExecuteAsync(context, ct);
             results.Add(result);
         }
+
+        if (autoSave && unitOfWork is not null && results.Any(r => r.Executed))
+        {
+            await unitOfWork.SaveChangesAsync(ct);
+        }
+
         return results;
     }
 }

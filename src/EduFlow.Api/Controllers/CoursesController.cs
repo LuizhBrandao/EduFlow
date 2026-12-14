@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using EduFlow.Application.DTOs;
-using EduFlow.Application.Interfaces;
-using EduFlow.Domain.Entities;
+using EduFlow.Application.UseCases;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,130 +8,108 @@ namespace EduFlow.Api.Controllers;
 
 [ApiController]
 [Route("api/courses")]
-public sealed class CoursesController(IEduFlowRepository repo) : ControllerBase
+public sealed class CoursesController(CourseUseCases courseUseCases) : ControllerBase
 {
     [HttpGet]
     [AllowAnonymous]
+    [ProducesResponseType(typeof(IReadOnlyList<CourseSummaryDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAll(CancellationToken ct)
     {
-        var isPrivileged = User.IsInRole("Admin") || User.IsInRole("Instructor");
-        var courses = await repo.GetCoursesAsync(onlyPublished: !isPrivileged, ct);
+        var currentUserId = TryGetCurrentUserId();
+        var courses = await courseUseCases.ListCoursesAsync(
+            currentUserId,
+            isAdmin: User.IsInRole("Admin"),
+            isInstructor: User.IsInRole("Instructor"),
+            ct);
 
-        return Ok(courses.Select(c => new
-        {
-            c.Id,
-            c.Title,
-            c.Description,
-            c.Category,
-            c.WorkloadHours,
-            c.IsPublished,
-            ModulesCount = c.Modules.Count,
-            LessonsCount = c.TotalLessons,
-            QuizzesCount = c.Quizzes.Count
-        }));
+        return Ok(courses);
     }
 
     [HttpGet("{id:guid}")]
     [AllowAnonymous]
+    [ProducesResponseType(typeof(CourseDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetById(Guid id, CancellationToken ct)
     {
-        var course = await repo.GetCourseWithDetailsAsync(id, ct);
-        if (course is null) return NotFound(new { error = "Curso não encontrado." });
+        var currentUserId = TryGetCurrentUserId();
+        var detail = await courseUseCases.GetCourseByIdAsync(
+            id,
+            currentUserId,
+            isAdmin: User.IsInRole("Admin"),
+            isInstructor: User.IsInRole("Instructor"),
+            ct);
 
-        return Ok(new
-        {
-            course.Id,
-            course.Title,
-            course.Description,
-            course.Category,
-            course.WorkloadHours,
-            course.IsPublished,
-            Modules = course.Modules.OrderBy(m => m.OrderIndex).Select(m => new
-            {
-                m.Id,
-                m.Title,
-                m.OrderIndex,
-                Lessons = m.Lessons.OrderBy(l => l.OrderIndex).Select(l => new
-                {
-                    l.Id,
-                    l.Title,
-                    l.ContentMarkdown,
-                    l.VideoUrl,
-                    l.OrderIndex,
-                    l.DurationMinutes
-                })
-            }),
-            Quizzes = course.Quizzes.Select(q => new
-            {
-                q.Id,
-                q.Title,
-                q.PassingScore,
-                Questions = q.Questions.Select(qq => new
-                {
-                    qq.Id,
-                    qq.Statement,
-                    qq.Options
-                })
-            })
-        });
+        return Ok(detail);
     }
 
     [HttpPost]
     [Authorize(Roles = "Admin,Instructor")]
+    [ProducesResponseType(typeof(CourseSummaryDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Create([FromBody] CreateCourseRequest request, CancellationToken ct)
     {
         var instructorId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-        var course = new Course(request.Title, request.Description, request.Category, instructorId, request.WorkloadHours, request.IsPublished);
+        var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
 
-        await repo.AddCourseAsync(course, ct);
-        await repo.SaveChangesAsync(ct);
-
-        return CreatedAtAction(nameof(GetById), new { id = course.Id }, new { course.Id, course.Title });
+        var created = await courseUseCases.CreateCourseAsync(request, instructorId, ipAddress, ct);
+        return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
     }
 
     [HttpPut("{id:guid}")]
     [Authorize(Roles = "Admin,Instructor")]
+    [ProducesResponseType(typeof(CourseSummaryDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Update(Guid id, [FromBody] CreateCourseRequest request, CancellationToken ct)
     {
-        var course = await repo.GetCourseWithDetailsAsync(id, ct);
-        if (course is null) return NotFound(new { error = "Curso não encontrado." });
+        var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
 
-        course.Update(request.Title, request.Description, request.Category, request.WorkloadHours, request.IsPublished);
-        await repo.SaveChangesAsync(ct);
-
-        return Ok(new { course.Id, course.Title, course.Description, course.Category, course.WorkloadHours, course.IsPublished });
+        var updated = await courseUseCases.UpdateCourseAsync(id, request, userId, User.IsInRole("Admin"), ipAddress, ct);
+        return Ok(updated);
     }
 
     [HttpDelete("{id:guid}")]
     [Authorize(Roles = "Admin,Instructor")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
-        var course = await repo.GetCourseWithDetailsAsync(id, ct);
-        if (course is null) return NotFound(new { error = "Curso não encontrado." });
+        var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
 
-        repo.DeleteCourse(course);
-        await repo.SaveChangesAsync(ct);
-
+        await courseUseCases.DeleteCourseAsync(id, userId, User.IsInRole("Admin"), ipAddress, ct);
         return NoContent();
     }
 
     [HttpPost("{courseId:guid}/modules")]
     [Authorize(Roles = "Admin,Instructor")]
+    [ProducesResponseType(typeof(ModuleDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> AddModule(Guid courseId, [FromBody] CreateModuleRequest request, CancellationToken ct)
     {
-        var module = new Module(courseId, request.Title, request.OrderIndex);
-        await repo.AddModuleAsync(module, ct);
-        await repo.SaveChangesAsync(ct);
-        return Created("", new { module.Id, module.Title, module.OrderIndex });
+        var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var module = await courseUseCases.AddModuleAsync(courseId, request, userId, User.IsInRole("Admin"), ct);
+        return CreatedAtAction(nameof(GetById), new { id = courseId }, module);
     }
 
     [HttpPost("/api/modules/{moduleId:guid}/lessons")]
     [Authorize(Roles = "Admin,Instructor")]
+    [ProducesResponseType(typeof(LessonDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> AddLesson(Guid moduleId, [FromBody] CreateLessonRequest request, CancellationToken ct)
     {
-        var lesson = new Lesson(moduleId, request.Title, request.ContentMarkdown, request.OrderIndex, request.DurationMinutes, request.VideoUrl);
-        await repo.AddLessonAsync(lesson, ct);
-        await repo.SaveChangesAsync(ct);
-        return Created("", new { lesson.Id, lesson.Title, lesson.DurationMinutes });
+        var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var (courseId, lesson) = await courseUseCases.AddLessonAsync(moduleId, request, userId, User.IsInRole("Admin"), ct);
+        return CreatedAtAction(nameof(GetById), new { id = courseId }, lesson);
+    }
+
+    private Guid? TryGetCurrentUserId()
+    {
+        var raw = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return Guid.TryParse(raw, out var id) ? id : null;
     }
 }

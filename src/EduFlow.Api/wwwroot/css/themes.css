@@ -7,7 +7,7 @@
   --text-secondary: #475569;
   --brand-primary: #2563eb;
   --brand-primary-hover: #1d4ed8;
-  --brand-accent: #10b981;
+  --brand-accent: #047857;
   --border-color: #e2e8f0;
 }
 
@@ -52,6 +52,11 @@ body {
   background-color: var(--bg-page) !important;
   color: var(--text-primary) !important;
   transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand-primary) !important;
+  outline-offset: 2px !important;
 }
 
 .ava-surface {

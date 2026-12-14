@@ -2,24 +2,50 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using EduFlow.Application.Interfaces;
 using EduFlow.Domain.Entities;
-using EduFlow.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 
 namespace EduFlow.Infrastructure.Security;
 
+public static class JwtOptionsResolver
+{
+    public const string SecurityStampClaimType = "security_stamp";
+
+    public static string ResolveSecretKey(IConfiguration configuration, bool isProduction)
+    {
+        var configured = configuration["Jwt:SecretKey"];
+        if (!string.IsNullOrWhiteSpace(configured))
+        {
+            if (Encoding.UTF8.GetByteCount(configured) < 32)
+                throw new InvalidOperationException("A chave Jwt:SecretKey deve possuir no mínimo 32 bytes (256 bits) para assinatura HMAC-SHA256.");
+
+            return configured;
+        }
+
+        if (isProduction)
+            throw new InvalidOperationException("Jwt:SecretKey não foi configurada para o ambiente de Produção. Defina a variável de ambiente Jwt__SecretKey.");
+
+        // Chave efêmera determinística por processo apenas para cenários locais/testes sem configuração explícita
+        return EphemeralDevSecret;
+    }
+
+    private static readonly string EphemeralDevSecret =
+        $"EduFlow-DevOnly-{Convert.ToHexString(RandomNumberGenerator.GetBytes(24))}";
+}
+
 public sealed class JwtTokenService(IConfiguration configuration) : IJwtTokenService
 {
     public string GenerateToken(User user)
     {
-        var secret = configuration["Jwt:SecretKey"] ?? "EduFlow-Super-Secret-Key-SESI-SP-2026-Min32Chars!";
-        var issuer = configuration["Jwt:Issuer"] ?? "EduFlow.Api";
-        var audience = configuration["Jwt:Audience"] ?? "EduFlow.Client";
+        var env = configuration["ASPNETCORE_ENVIRONMENT"] ?? "Development";
+        var isProd = string.Equals(env, "Production", StringComparison.OrdinalIgnoreCase);
+
+        var secret = JwtOptionsResolver.ResolveSecretKey(configuration, isProd);
+        var issuer = string.IsNullOrWhiteSpace(configuration["Jwt:Issuer"]) ? "EduFlow.Api" : configuration["Jwt:Issuer"]!;
+        var audience = string.IsNullOrWhiteSpace(configuration["Jwt:Audience"]) ? "EduFlow.Client" : configuration["Jwt:Audience"]!;
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
@@ -27,17 +53,20 @@ public sealed class JwtTokenService(IConfiguration configuration) : IJwtTokenSer
         var claims = new[]
         {
             new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+            new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
             new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new Claim(JwtRegisteredClaimNames.Email, user.Email),
             new Claim(ClaimTypes.Name, user.FullName),
-            new Claim(ClaimTypes.Role, user.Role.ToString())
+            new Claim(ClaimTypes.Role, user.Role.ToString()),
+            new Claim(JwtOptionsResolver.SecurityStampClaimType, user.SecurityStamp)
         };
 
         var token = new JwtSecurityToken(
             issuer: issuer,
             audience: audience,
             claims: claims,
-            expires: DateTime.UtcNow.AddHours(8),
+            notBefore: DateTime.UtcNow,
+            expires: DateTime.UtcNow.AddHours(2),
             signingCredentials: creds);
 
         return new JwtSecurityTokenHandler().WriteToken(token);
@@ -46,80 +75,97 @@ public sealed class JwtTokenService(IConfiguration configuration) : IJwtTokenSer
 
 public sealed class Pbkdf2PasswordHasher : IPasswordHasher
 {
+    private const int DefaultIterations = 210_000;
+    private const int LegacyIterations = 100_000;
+    private const int SaltSize = 16;
+    private const int KeySize = 32;
+
     public string Hash(string password)
     {
-        byte[] salt = RandomNumberGenerator.GetBytes(16);
-        byte[] hash = Rfc2898DeriveBytes.Pbkdf2(password, salt, 100_000, HashAlgorithmName.SHA256, 32);
-        return $"{Convert.ToBase64String(salt)}.{Convert.ToBase64String(hash)}";
+        if (string.IsNullOrEmpty(password))
+            throw new ArgumentException("A senha não pode ser vazia.", nameof(password));
+
+        byte[] salt = RandomNumberGenerator.GetBytes(SaltSize);
+        byte[] hash = Rfc2898DeriveBytes.Pbkdf2(password, salt, DefaultIterations, HashAlgorithmName.SHA256, KeySize);
+        return $"v2.{DefaultIterations}.{Convert.ToBase64String(salt)}.{Convert.ToBase64String(hash)}";
     }
 
     public bool Verify(string password, string hash)
     {
-        var parts = hash.Split('.');
-        if (parts.Length != 2) return false;
-        byte[] salt = Convert.FromBase64String(parts[0]);
-        byte[] expected = Convert.FromBase64String(parts[1]);
-        byte[] actual = Rfc2898DeriveBytes.Pbkdf2(password, salt, 100_000, HashAlgorithmName.SHA256, 32);
-        return CryptographicOperations.FixedTimeEquals(actual, expected);
+        if (string.IsNullOrEmpty(password) || string.IsNullOrWhiteSpace(hash))
+            return false;
+
+        try
+        {
+            var parts = hash.Split('.');
+            int iterations;
+            byte[] salt;
+            byte[] expected;
+
+            if (parts.Length == 4 && parts[0] == "v2" && int.TryParse(parts[1], out iterations) && iterations >= 10_000)
+            {
+                salt = Convert.FromBase64String(parts[2]);
+                expected = Convert.FromBase64String(parts[3]);
+            }
+            else if (parts.Length == 2)
+            {
+                iterations = LegacyIterations;
+                salt = Convert.FromBase64String(parts[0]);
+                expected = Convert.FromBase64String(parts[1]);
+            }
+            else
+            {
+                return false;
+            }
+
+            if (salt.Length == 0 || expected.Length == 0)
+                return false;
+
+            byte[] actual = Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA256, expected.Length);
+            return CryptographicOperations.FixedTimeEquals(actual, expected);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
     }
 }
 
 public sealed class SensitiveDataMasker : IDataMasker
 {
     private static readonly Regex SensitiveFieldRegex = new(
-        "\"(password|passwordHash|token|cpf|secret)\"\\s*:\\s*\"[^\"]*\"",
+        "\"(password|passwordHash|currentPassword|newPassword|token|accessToken|refreshToken|apiKey|authorization|cpf|rg|secret)\"\\s*:\\s*\"(?:\\\\.|[^\"\\\\])*\"",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static readonly Regex InlineCpfRegex = new(
+        @"\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b",
+        RegexOptions.Compiled);
 
     public string MaskEmail(string email)
     {
-        if (string.IsNullOrWhiteSpace(email) || !email.Contains('@')) return "***";
-        var parts = email.Split('@');
-        var local = parts[0];
+        if (string.IsNullOrWhiteSpace(email))
+            return "***";
+
+        var trimmed = email.Trim();
+        var atIndex = trimmed.IndexOf('@');
+        if (atIndex <= 0 || atIndex >= trimmed.Length - 1)
+            return "***";
+
+        var local = trimmed[..atIndex];
+        var domain = trimmed[(atIndex + 1)..];
+        if (!domain.Contains('.'))
+            return "***";
+
         var visible = local.Length > 2 ? local[..2] : local[..1];
-        return $"{visible}***@{parts[1]}";
+        return $"{visible}***@{domain}";
     }
 
     public string MaskPayload(string rawJson)
     {
-        if (string.IsNullOrWhiteSpace(rawJson)) return "{}";
-        return SensitiveFieldRegex.Replace(rawJson, "\"$1\":\"***MASKED***\"");
-    }
-}
+        if (string.IsNullOrWhiteSpace(rawJson))
+            return "{}";
 
-public sealed class CsvReportExporter : ICsvExporter
-{
-    public byte[] ExportCourseReportCsv(IEnumerable<(string StudentName, string EmailMasked, string Status, decimal ProgressPercent, string? CertificateCode)> rows)
-    {
-        var sb = new StringBuilder();
-        sb.AppendLine("Aluno;Email (LGPD);Status;Progresso (%);Certificado");
-        foreach (var r in rows)
-        {
-            sb.AppendLine($"{r.StudentName};{r.EmailMasked};{r.Status};{r.ProgressPercent:F2};{r.CertificateCode ?? "Pendente"}");
-        }
-        return Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray();
-    }
-}
-
-public sealed class JsonLogicalBackupService(EduFlowDbContext db) : ILogicalBackupService
-{
-    public async Task<string> ExportDatabaseAsJsonAsync(CancellationToken ct = default)
-    {
-        var snapshot = new
-        {
-            ExportedAtUtc = DateTime.UtcNow,
-            Version = "1.0",
-            Users = await db.Users.AsNoTracking().Select(u => new
-            {
-                u.Id, u.FullName, u.Email, u.Role, u.Points, u.Badges, u.IsActive, u.CreatedAt
-            }).ToListAsync(ct),
-            Courses = await db.Courses.AsNoTracking()
-                .Include(c => c.Modules).ThenInclude(m => m.Lessons)
-                .Include(c => c.Quizzes).ThenInclude(q => q.Questions)
-                .ToListAsync(ct),
-            Enrollments = await db.Enrollments.AsNoTracking().ToListAsync(ct),
-            QuizAttempts = await db.QuizAttempts.AsNoTracking().ToListAsync(ct)
-        };
-
-        return JsonSerializer.Serialize(snapshot, new JsonSerializerOptions { WriteIndented = true });
+        var maskedFields = SensitiveFieldRegex.Replace(rawJson, "\"$1\":\"***MASKED***\"");
+        return InlineCpfRegex.Replace(maskedFields, "***.***.***-**");
     }
 }

@@ -1,4 +1,4 @@
-name: CI - EduFlow AVA
+name: CI - EduFlow AVA (DevSecOps & Quality Gates)
 
 on:
   push:
@@ -6,20 +6,23 @@ on:
   pull_request:
     branches: [ main ]
 
+permissions:
+  contents: read
+
 env:
   DOTNET_VERSION: '10.0.x'
   CONFIGURATION: Release
 
 jobs:
-  build-and-test:
-    name: Restore, Build & Test (.NET)
+  build-test-and-quality-gate:
+    name: Build, Security Audit & Test Coverage (.NET 10)
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup .NET
+      - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
@@ -27,16 +30,45 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore
 
-      - name: Build
-        run: dotnet build --configuration ${{ env.CONFIGURATION }} --no-restore
+      - name: Audit NuGet packages for known CVEs (SCA)
+        run: |
+          OUTPUT=$(dotnet list package --vulnerable --include-transitive)
+          echo "$OUTPUT"
+          if echo "$OUTPUT" | grep -qi "has the following vulnerable packages"; then
+            echo "::error::Vulnerable NuGet packages detected!"
+            exit 1
+          fi
 
-      - name: Test
-        run: dotnet test --configuration ${{ env.CONFIGURATION }} --no-build --verbosity normal
+      - name: Build (Warnings as Errors)
+        run: dotnet build --configuration ${{ env.CONFIGURATION }} --no-restore -warnaserror
 
-  docker-build:
-    name: Build Docker Image
+      - name: Run Unit, Integration & BDD Tests with Code Coverage
+        run: dotnet test --configuration ${{ env.CONFIGURATION }} --no-build --verbosity normal --collect:"XPlat Code Coverage" --results-directory ./TestResults
+
+      - name: Enforce >= 85% Line Coverage Quality Gate
+        shell: bash
+        run: |
+          COV_FILE=$(find ./TestResults -name "coverage.cobertura.xml" | head -n 1)
+          if [ -z "$COV_FILE" ]; then
+            echo "::error::Coverage file not generated!"
+            exit 1
+          fi
+          python3 - "$COV_FILE" << 'EOF'
+          import sys, xml.etree.ElementTree as ET
+          tree = ET.parse(sys.argv[1])
+          root = tree.getroot()
+          line_rate = float(root.attrib.get("line-rate", "0")) * 100
+          branch_rate = float(root.attrib.get("branch-rate", "0")) * 100
+          print(f"Total Line Coverage: {line_rate:.2f}% | Branch Coverage: {branch_rate:.2f}%")
+          if line_rate < 85.0:
+              print(f"::error::Line coverage {line_rate:.2f}% is below the 85% Quality Gate!")
+              sys.exit(1)
+          EOF
+
+  docker-build-and-trivy-scan:
+    name: Build Container & Trivy CVE Scan
     runs-on: ubuntu-latest
-    needs: build-and-test
+    needs: build-test-and-quality-gate
 
     steps:
       - name: Checkout
@@ -45,12 +77,23 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Validate Docker Build
+      - name: Build Docker Image
         uses: docker/build-push-action@v6
         with:
           context: .
           file: ./Dockerfile
           push: false
+          load: true
           tags: eduflow-api:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Scan Docker Image for Critical/High CVEs (Trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: eduflow-api:${{ github.sha }}
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: 'os,library'
+          severity: 'CRITICAL,HIGH'

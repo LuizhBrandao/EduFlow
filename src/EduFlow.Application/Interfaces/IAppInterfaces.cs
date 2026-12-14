@@ -1,45 +1,79 @@
+using EduFlow.Application.DTOs;
 using EduFlow.Domain.Entities;
 
 namespace EduFlow.Application.Interfaces;
 
-public interface IEduFlowRepository
+public interface IUserRepository
 {
-    // Users
     Task<User?> GetUserByIdAsync(Guid id, CancellationToken ct = default);
     Task<User?> GetUserByEmailAsync(string email, CancellationToken ct = default);
     Task<List<User>> GetAllUsersAsync(CancellationToken ct = default);
+    Task<int> CountActiveAdminsAsync(CancellationToken ct = default);
     Task AddUserAsync(User user, CancellationToken ct = default);
+}
 
-    // Courses
+public interface ICourseRepository
+{
     Task<List<Course>> GetCoursesAsync(bool onlyPublished, CancellationToken ct = default);
+    Task<List<CourseSummaryDto>> GetCourseSummariesAsync(bool onlyPublished, Guid? instructorIdFilter = null, CancellationToken ct = default);
     Task<Course?> GetCourseWithDetailsAsync(Guid courseId, CancellationToken ct = default);
+    Task<Course?> GetCourseWithDetailsReadOnlyAsync(Guid courseId, CancellationToken ct = default);
+    Task<Module?> GetModuleByIdAsync(Guid moduleId, CancellationToken ct = default);
     Task AddCourseAsync(Course course, CancellationToken ct = default);
     void DeleteCourse(Course course);
     Task AddModuleAsync(Module module, CancellationToken ct = default);
     Task AddLessonAsync(Lesson lesson, CancellationToken ct = default);
+}
 
-    // Enrollments
+public interface IEnrollmentRepository
+{
     Task<Enrollment?> GetEnrollmentAsync(Guid studentId, Guid courseId, CancellationToken ct = default);
     Task<Enrollment?> GetEnrollmentByIdAsync(Guid enrollmentId, CancellationToken ct = default);
     Task<List<Enrollment>> GetEnrollmentsByStudentAsync(Guid studentId, CancellationToken ct = default);
     Task<List<Enrollment>> GetEnrollmentsByCourseAsync(Guid courseId, CancellationToken ct = default);
     Task<List<Enrollment>> GetAllEnrollmentsAsync(CancellationToken ct = default);
     Task AddEnrollmentAsync(Enrollment enrollment, CancellationToken ct = default);
+}
 
-    // Quizzes
+public interface IQuizRepository
+{
     Task<Quiz?> GetQuizWithQuestionsAsync(Guid quizId, CancellationToken ct = default);
     Task<List<Quiz>> GetQuizzesByCourseAsync(Guid courseId, CancellationToken ct = default);
     Task AddQuizAsync(Quiz quiz, CancellationToken ct = default);
     Task AddQuizAttemptAsync(QuizAttempt attempt, CancellationToken ct = default);
+    Task<bool> HasPassedQuizAttemptAsync(Guid studentId, Guid quizId, CancellationToken ct = default);
     Task<List<QuizAttempt>> GetQuizAttemptsByStudentAsync(Guid studentId, CancellationToken ct = default);
     Task<List<QuizAttempt>> GetAllQuizAttemptsAsync(CancellationToken ct = default);
+}
 
-    // Audit Logs
+public interface IAuditLogRepository
+{
     Task AddAuditLogAsync(AuditLog log, CancellationToken ct = default);
     Task<List<AuditLog>> GetAuditLogsAsync(int take = 100, CancellationToken ct = default);
+}
 
+public interface IAnalyticsReadGateway
+{
+    Task<ReportOverviewDto> GetReportOverviewAsync(CancellationToken ct = default);
+    Task<List<(string StudentName, string Email, string Status, decimal ProgressPercent, string? CertificateCode)>> GetCourseReportRowsAsync(Guid courseId, CancellationToken ct = default);
+}
+
+public interface IUnitOfWork
+{
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 }
+
+/// <summary>
+/// Fachada agregada preservando compatibilidade retroativa enquanto segrega os contratos ISP por Agregado.
+/// </summary>
+public interface IEduFlowRepository :
+    IUserRepository,
+    ICourseRepository,
+    IEnrollmentRepository,
+    IQuizRepository,
+    IAuditLogRepository,
+    IAnalyticsReadGateway,
+    IUnitOfWork;
 
 public interface IJwtTokenService
 {
@@ -65,5 +99,5 @@ public interface ICsvExporter
 
 public interface ILogicalBackupService
 {
-    Task<string> ExportDatabaseAsJsonAsync(CancellationToken ct = default);
+    Task<string> ExportDatabaseAsJsonAsync(bool anonymizePii = false, CancellationToken ct = default);
 }
