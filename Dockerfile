@@ -12,9 +12,9 @@ COPY src/ ./src/
 WORKDIR "/src/src/EduFlow.Api"
 RUN dotnet publish "EduFlow.Api.csproj" -c Release -o /app/publish --no-restore /p:UseAppHost=false
 
-# Stage 2: Runtime enxuto e endurecido (non-root)
+# Stage 2: Runtime enxuto e endurecido (non-root + patches de segurança SO aplicados)
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine AS final
-RUN apk add --no-cache icu-libs wget
+RUN apk update && apk upgrade --no-cache && apk add --no-cache icu-libs wget && rm -rf /var/cache/apk/*
 WORKDIR /app
 
 ENV ASPNETCORE_HTTP_PORTS=8080 \
